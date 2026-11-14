@@ -1,0 +1,3 @@
+[console_scripts]
+mwrl-app = mwrl.interface.launch:main
+mwrl-survey = mwrl.experiments.survey:main

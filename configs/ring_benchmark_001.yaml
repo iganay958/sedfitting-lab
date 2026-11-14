@@ -1,0 +1,52 @@
+# Benchmark C: marginally resolved, optically thick ring (MWRL v0.1 spec, section 4.1).
+# Frequencies and noise values are benchmark assumptions, not ALMA performance predictions.
+experiment:
+  name: ring_benchmark_001
+  seed: 20261112
+
+source:
+  model: gaussian_ring
+  sigma0_g_cm2: 2.5
+  amax_mm: 0.1
+  temperature_K: 20.0
+  radius_au: 40.0
+  width_sigma_au: 5.0
+  distance_pc: 140.0
+  inclination_deg: 0.0
+
+opacity:
+  model: dsharp
+  table: null            # null = table bundled with the package
+  size_distribution_index: 3.5
+  scattering: false
+
+image:
+  npix: 512
+  pixel_scale_arcsec: 0.002
+
+observations:
+  inject_noise: false    # the RMS below still defines the likelihood's uncertainty model
+  inject_calibration_error: false
+  bands:
+    - {name: B3, frequency_GHz: 100.0, beam_fwhm_arcsec: 0.04, rms_mJy_per_beam: 0.02}
+    - {name: B6, frequency_GHz: 230.0, beam_fwhm_arcsec: 0.04, rms_mJy_per_beam: 0.04}
+    - {name: B7, frequency_GHz: 345.0, beam_fwhm_arcsec: 0.04, rms_mJy_per_beam: 0.08}
+
+extraction:
+  type: azimuthal_average
+  r_min_arcsec: 0.16
+  r_max_arcsec: 0.42
+  dr_arcsec: 0.02
+
+inference:
+  method: grid
+  beam_aware: true
+  likelihood: gaussian_covariance
+  parameters:
+    log10_sigma0: {min: -3.0, max: 1.0, n: 81}
+    log10_amax_mm: {min: -2.0, max: 1.0, n: 91}
+    temperature_K: {min: 5.0, max: 80.0, n: 76}
+  priors:
+    log10_sigma0: uniform
+    log10_amax_mm: uniform
+    temperature_K: uniform

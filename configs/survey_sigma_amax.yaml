@@ -1,0 +1,37 @@
+# Reliability survey: true Sigma0 x true amax for the narrow, marginally unresolved ring.
+# Run with:  mwrl-survey configs/survey_sigma_amax.yaml -j 4
+experiment:
+  name: sigma_amax_B367
+  seed: 20261112
+
+source:
+  model: gaussian_ring
+  sigma0_g_cm2: 2.5        # replaced by the survey
+  amax_mm: 0.1             # replaced by the survey
+  temperature_K: 20.0
+  radius_au: 42.0
+  width_sigma_au: 1.274    # FWHM 3 au
+  distance_pc: 140.0
+
+image: {npix: 512, pixel_scale_arcsec: 0.002}
+
+observations:
+  bands:
+    - {name: B3, frequency_GHz: 100.0, beam_fwhm_arcsec: 0.04, rms_mJy_per_beam: 0.02, calibration_fraction: 0.05}
+    - {name: B6, frequency_GHz: 230.0, beam_fwhm_arcsec: 0.04, rms_mJy_per_beam: 0.04, calibration_fraction: 0.10}
+    - {name: B7, frequency_GHz: 345.0, beam_fwhm_arcsec: 0.04, rms_mJy_per_beam: 0.08, calibration_fraction: 0.10}
+
+extraction: {r_min_arcsec: 0.22, r_max_arcsec: 0.38, dr_arcsec: 0.02}
+
+inference:
+  parameters:
+    log10_sigma0: {min: -3.0, max: 1.5, n: 109}
+    log10_amax_mm: {min: -2.0, max: 1.5, n: 85}
+    temperature_K: {min: 5.0, max: 80.0, n: 76}
+
+survey:
+  x: {parameter: amax_mm, min: 0.02, max: 10.0, n: 8, scale: log}
+  y: {parameter: sigma0_g_cm2, min: 0.01, max: 10.0, n: 7, scale: log}
+  n_realizations: 20
+  inject_noise: true
+  inject_calibration_error: true

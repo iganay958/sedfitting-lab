@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mwrl"
+version = "0.2.0"
+description = "Multiwavelength Reliability Lab: how reliably can multi-band dust continuum fitting recover disk properties?"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.24",
+    "scipy>=1.10",
+    "astropy>=5.3",
+    "pyyaml>=6",
+    "xarray>=2023.1",
+    "plotly>=5.18",
+]
+
+[project.optional-dependencies]
+app = ["streamlit>=1.37"]
+opacity = ["dsharp_opac"]
+dev = ["pytest>=7"]
+
+[project.scripts]
+mwrl-app = "mwrl.interface.launch:main"
+mwrl-survey = "mwrl.experiments.survey:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+mwrl = ["data/*.npz"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
