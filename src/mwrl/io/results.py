@@ -15,20 +15,23 @@ import json
 import platform
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Sequence
+from typing import TYPE_CHECKING, Sequence
 
 import numpy as np
-import xarray as xr
 import yaml
-from astropy.io import fits
 
 from ..config import ExperimentConfig
 from ..physics.opacity import OpacityTable
+
+if TYPE_CHECKING:  # imported where they are used: slow to load, and absent at first in the browser version
+    import xarray as xr
+    from astropy.io import fits
 
 
 def _provenance(config: ExperimentConfig) -> dict:
     import astropy
     import scipy
+    import xarray as xr
 
     from .. import __version__
 
@@ -52,6 +55,8 @@ def _provenance(config: ExperimentConfig) -> dict:
 
 
 def profiles_dataset(simulation) -> xr.Dataset:
+    import xarray as xr
+
     names = simulation.band_names
     n_r = simulation.r_centers_arcsec.size
     cov = np.zeros((len(names) * n_r,) * 2)
@@ -74,6 +79,8 @@ def profiles_dataset(simulation) -> xr.Dataset:
 
 
 def posterior_dataset(result) -> xr.Dataset:
+    import xarray as xr
+
     dims = ("log10_sigma0", "log10_amax_mm", "temperature_K")
     return xr.Dataset(
         {
@@ -94,6 +101,8 @@ def posterior_dataset(result) -> xr.Dataset:
 
 
 def _images_hdul(simulation) -> fits.HDUList:
+    from astropy.io import fits
+
     cfg = simulation.config
     g = cfg.image
     hdus = [fits.PrimaryHDU()]
@@ -151,6 +160,8 @@ def save_run(path, simulation, results=None, figures: bool = True) -> Path:
 
 def load_run(path) -> dict:
     """Load a run directory written by :func:`save_run`."""
+    import xarray as xr
+
     p = Path(path)
     config = ExperimentConfig.from_dict(yaml.safe_load((p / "config.yaml").read_text()))
     return {

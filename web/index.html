@@ -16,6 +16,10 @@
       mount(
         {
           entrypoint: "app.py",
+          // Pyodide's precompiled ("pyc") build: the default "full" build compiles every package from
+          // source on each visit, which costs several seconds.  The version must be the one this
+          // stlite release uses by default; check it when upgrading stlite.
+          pyodideUrl: "https://cdn.jsdelivr.net/pyodide/v314.0.3/pyc/pyodide.mjs",
           files: { "app.py": { url: "./app.py" } },
           requirements: [new URL("./@WHEEL@", location.href).href],
           streamlitConfig: {

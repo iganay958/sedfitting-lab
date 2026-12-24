@@ -13,10 +13,9 @@ from concurrent.futures import ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Callable, Optional, Sequence, Tuple
+from typing import TYPE_CHECKING, Callable, Optional, Sequence, Tuple
 
 import numpy as np
-import xarray as xr
 import yaml
 
 from ..config import ExperimentConfig
@@ -24,6 +23,9 @@ from ..inference import posterior as post
 from ..inference.grid import fit_grid, fit_grid_adaptive
 from ..observation.fast import simulate_profiles
 from ..physics.opacity import OpacityTable
+
+if TYPE_CHECKING:  # imported where it is used: slow to load, and absent at first in the browser version
+    import xarray as xr
 
 SURVEY_PARAMETERS = {
     "sigma0_g_cm2": "True Σ₀ [g cm⁻²]",
@@ -238,6 +240,8 @@ def run_survey(
     Cells whose setup is invalid (for example an under-sampled beam) are NaN
     and their message is stored in ``data['error']``.
     """
+    import xarray as xr  # before the long computation, so that a missing package fails at once
+
     nx, ny = len(survey.x.values), len(survey.y.values)
     cells = [(base, survey, ix, iy) for iy in range(ny) for ix in range(nx)]
     n_fit, n_real = len(survey.fits), survey.realizations

@@ -7,6 +7,7 @@ different setups side by side.
 """
 from __future__ import annotations
 
+import asyncio
 import shutil
 import sys
 from dataclasses import replace
@@ -25,6 +26,35 @@ st.set_page_config(page_title="MWRL · Multiwavelength Reliability Lab", layout=
 # The GitHub Pages version runs inside the visitor's browser, where files written to "disk" are
 # lost with the tab: offer them as a ZIP download instead.
 IN_BROWSER = sys.platform == "emscripten"
+
+
+def install_extras(retry=False):
+    """Browser version: fetch the packages that only surveys and exports need, in the background."""
+    if retry or "extras_task" not in st.session_state:
+        import micropip
+
+        st.session_state["extras_task"] = asyncio.ensure_future(micropip.install(["astropy", "xarray"]))
+    return st.session_state["extras_task"]
+
+
+def extras_ready() -> bool:
+    """True once surveys and exports can run; otherwise tells the user why not."""
+    if not IN_BROWSER:
+        return True
+    task = install_extras()
+    if not task.done():
+        st.info("Still loading the packages this needs. Please click again in a few seconds.")
+        return False
+    try:  # micropip only logs failed downloads, so the task alone does not tell
+        import astropy.io.fits  # noqa: F401
+        import xarray  # noqa: F401
+    except ImportError:
+        install_extras(retry=True)
+        st.warning("The packages this needs could not be downloaded. Trying again now: check your "
+                   "connection and click again in a few seconds.")
+        return False
+    return True
+
 
 # Benchmark assumptions, not ALMA sensitivity predictions.
 DEFAULT_RMS_MJY = {"B1": 0.01, "B2": 0.015, "B3": 0.02, "B4": 0.025, "B5": 0.035,
@@ -427,7 +457,7 @@ with tab_srv:
         if not survey_cfg.stochastic:
             st.caption("Noise-free survey: maps show the intrinsic degeneracy of each setup; "
                        "coverage is then just 0 or 1.")
-        if st.button("Run survey", type="primary"):
+        if st.button("Run survey", type="primary") and extras_ready():
             bar = st.progress(0.0, text="Running survey…")
             st.session_state["survey"] = mwrl.run_survey(
                 config, survey_cfg,
@@ -475,7 +505,7 @@ with tab_exp:
     named = replace(config, name=name)
     st.download_button("Download configuration (YAML)", named.to_yaml(), file_name=f"{name}.yaml")
     out_dir = Path.cwd() / "results" / name
-    if st.button("Prepare full run (ZIP)" if IN_BROWSER else "Save full run to disk"):
+    if st.button("Prepare full run (ZIP)" if IN_BROWSER else "Save full run to disk") and extras_ready():
         named_sim = replace(sim, config=named)
         path = mwrl.save_run(out_dir, named_sim, [replace(r, config=named) for r in current])
         if IN_BROWSER:
@@ -487,3 +517,6 @@ with tab_exp:
     else:
         st.caption(f"Run directory: {out_dir}")
     st.code(named.to_yaml(), language="yaml")
+
+if IN_BROWSER:
+    install_extras()  # starts once this script has finished, so it does not delay the first page
