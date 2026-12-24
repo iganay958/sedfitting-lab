@@ -1,3 +1,6 @@
+import subprocess
+import sys
+
 import numpy as np
 import pytest
 
@@ -96,3 +99,10 @@ def test_survey_cli_save_and_maps(tmp_path):
         assert (tmp_path / "out" / f).exists()
     base, sv = mwrl.load_survey_config(tmp_path / "out" / "survey.yaml")
     assert sv.n_realizations == 2 and base.name == "sigma_amax_B367"
+
+
+def test_import_does_not_load_export_packages():
+    """The browser version starts without astropy and xarray (see interface/app.py)."""
+    code = "import sys, mwrl; print([m for m in ('astropy', 'xarray') if m in sys.modules])"
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+    assert out.stdout.strip() == "[]"

@@ -14,8 +14,9 @@ specification).
 
 <https://iganay958.github.io/sedfitting-lab/> runs the lab without installing
 anything. Python runs inside the page (via [stlite](https://github.com/whitphx/stlite)),
-so the first load takes around half a minute and large surveys are better run
-locally. Every push to `main` rebuilds the page
+so the first load takes up to half a minute and large surveys are better run
+locally. The packages for surveys and exports arrive a few seconds after the
+page appears. Every push to `main` rebuilds the page
 (`.github/workflows/pages.yml`, `scripts/build_site.py`).
 
 ## Run the interactive lab
