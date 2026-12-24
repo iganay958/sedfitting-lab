@@ -7,6 +7,8 @@ different setups side by side.
 """
 from __future__ import annotations
 
+import shutil
+import sys
 from dataclasses import replace
 from pathlib import Path
 
@@ -19,6 +21,10 @@ from mwrl.diagnostics import plots
 from mwrl.diagnostics.comparison import comparison_rows, fit_quality_rows
 
 st.set_page_config(page_title="MWRL · Multiwavelength Reliability Lab", layout="wide")
+
+# The GitHub Pages version runs inside the visitor's browser, where files written to "disk" are
+# lost with the tab: offer them as a ZIP download instead.
+IN_BROWSER = sys.platform == "emscripten"
 
 # Benchmark assumptions, not ALMA sensitivity predictions.
 DEFAULT_RMS_MJY = {"B1": 0.01, "B2": 0.015, "B3": 0.02, "B4": 0.025, "B5": 0.035,
@@ -262,6 +268,12 @@ def show_table(rows, fmt="%.3f"):
     st.dataframe(df, hide_index=True, width="stretch", column_config=num)
 
 
+def offer_zip(directory, label):
+    archive = Path(shutil.make_archive(str(directory), "zip", directory))
+    st.download_button(label, archive.read_bytes(), file_name=archive.name, mime="application/zip",
+                       on_click="ignore")
+
+
 # ---- recovery ---------------------------------------------------------
 with tab_rec:
     st.subheader("Recovered parameters against the input")
@@ -449,8 +461,12 @@ with tab_srv:
         d1.download_button("Download metrics (CSV)", result.to_frame().to_csv(index=False),
                            file_name="survey_metrics.csv")
         sv_name = d2.text_input("Survey name", value="survey_001", label_visibility="collapsed")
-        if d2.button("Save survey to disk"):
-            st.success(f"Saved to {result.save(Path.cwd() / 'results' / sv_name)}")
+        if d2.button("Prepare survey files (ZIP)" if IN_BROWSER else "Save survey to disk"):
+            path = result.save(Path.cwd() / "results" / sv_name)
+            if IN_BROWSER:
+                offer_zip(path, "Download survey (ZIP)")
+            else:
+                st.success(f"Saved to {path}")
 
 # ---- export -----------------------------------------------------------
 with tab_exp:
@@ -459,9 +475,15 @@ with tab_exp:
     named = replace(config, name=name)
     st.download_button("Download configuration (YAML)", named.to_yaml(), file_name=f"{name}.yaml")
     out_dir = Path.cwd() / "results" / name
-    if st.button("Save full run to disk"):
+    if st.button("Prepare full run (ZIP)" if IN_BROWSER else "Save full run to disk"):
         named_sim = replace(sim, config=named)
         path = mwrl.save_run(out_dir, named_sim, [replace(r, config=named) for r in current])
-        st.success(f"Saved images (FITS), profiles and posteriors (NetCDF), summary and figures to {path}")
-    st.caption(f"Run directory: {out_dir}")
+        if IN_BROWSER:
+            offer_zip(path, "Download full run (ZIP)")
+        else:
+            st.success(f"Saved images (FITS), profiles and posteriors (NetCDF), summary and figures to {path}")
+    if IN_BROWSER:
+        st.caption("The ZIP holds images (FITS), profiles and posteriors (NetCDF), summary and figures.")
+    else:
+        st.caption(f"Run directory: {out_dir}")
     st.code(named.to_yaml(), language="yaml")

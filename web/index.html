@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MWRL · Multiwavelength Reliability Lab</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@stlite/browser@1.14.0/build/stlite.css" />
+  </head>
+  <body>
+    <noscript>This page runs Python in the browser and needs JavaScript.</noscript>
+    <div id="root"></div>
+    <!-- The Streamlit app runs in the visitor's browser (stlite / Pyodide); there is no server.
+         scripts/build_site.py fills in the wheel name and copies app.py next to this file. -->
+    <script type="module">
+      import { mount } from "https://cdn.jsdelivr.net/npm/@stlite/browser@1.14.0/build/stlite.js";
+      mount(
+        {
+          entrypoint: "app.py",
+          files: { "app.py": { url: "./app.py" } },
+          requirements: [new URL("./@WHEEL@", location.href).href],
+          streamlitConfig: {
+            "theme.base": "light",
+            "theme.primaryColor": "#2a78d6",
+            "client.toolbarMode": "viewer",
+          },
+        },
+        document.getElementById("root"),
+      );
+    </script>
+  </body>
+</html>

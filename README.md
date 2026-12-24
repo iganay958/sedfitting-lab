@@ -10,6 +10,14 @@ grid, and compares the result with the known input — with and without beam
 modelling. Design documents: `Bigplan.md` (long-term plan) and `v1.md` (v0.1
 specification).
 
+## Try it in the browser
+
+<https://iganay958.github.io/sedfitting-lab/> runs the lab without installing
+anything. Python runs inside the page (via [stlite](https://github.com/whitphx/stlite)),
+so the first load takes around half a minute and large surveys are better run
+locally. Every push to `main` rebuilds the page
+(`.github/workflows/pages.yml`, `scripts/build_site.py`).
+
 ## Run the interactive lab
 
 ```bash
