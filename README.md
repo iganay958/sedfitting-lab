@@ -27,8 +27,8 @@ cd sedfitting-lab
 ```
 
 The sidebar follows the three layers of the design: **1 · true source**,
-**2 · observations** (editable band table: frequency, beam, RMS, calibration
-error), **3 · fitting assumptions** (fit or fix T, calibration marginalization,
+**2 · observations** (beam size for all bands, and an editable band table:
+frequency, beam, RMS, calibration error), **3 · fitting assumptions** (fit or fix T, calibration marginalization,
 correlated or independent bins, prior ranges). Every change re-runs the
 experiment (about a second).
 
