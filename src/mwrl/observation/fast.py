@@ -71,7 +71,7 @@ def simulate_profiles(
     rng: Optional[np.random.Generator] = None,
 ) -> ProfileData:
     """Observed radial profiles for ``config`` (noise and gains as configured)."""
-    opacity = opacity or OpacityTable.load(config.opacity.table_path)
+    opacity = opacity or OpacityTable.for_config(config.opacity)
     src = config.source
     rng = rng if rng is not None else np.random.default_rng(int(config.seed))
     n, n_r = len(config.bands), config.extraction.n_bins
@@ -84,7 +84,8 @@ def simulate_profiles(
                        band.beam_fwhm_arcsec)
         omega[i] = beam_solid_angle_sr(band.beam_fwhm_arcsec)
         clean[i] = op.apply(
-            intrinsic_intensity(op.r_fine * src.distance_pc, src, band.frequency_GHz, opacity)
+            intrinsic_intensity(op.r_fine * src.distance_pc, src, band.frequency_GHz, opacity,
+                                config.opacity.scattering)
         ) * omega[i]
         tau[i] = optical_depth(src.radius_au, src, band.frequency_GHz, opacity)
         cov1, chol1 = _unit_covariance(config.image, config.extraction, band.beam_fwhm_arcsec)

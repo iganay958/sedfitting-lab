@@ -20,10 +20,11 @@ import numpy as np
 from scipy.linalg import cholesky, solve_triangular
 from scipy.special import logsumexp
 
-from ..config import ExperimentConfig, InferenceConfig
+from ..config import ExperimentConfig, InferenceConfig, OpacityConfig
 from ..physics.gaussian_ring import ring_shape
 from ..physics.opacity import OpacityTable
 from ..physics.planck import planck_jy_sr
+from ..physics.slab import slab_factor
 from ..observation.beam import beam_solid_angle_sr, fwhm_to_sigma
 from ..observation.extraction import pixel_radius_arcsec
 from . import posterior as post
@@ -167,17 +168,20 @@ def model_shapes(config: ExperimentConfig, beam_aware: bool, opacity: OpacityTab
     """Model profiles per unit Planck function, one array (n_sigma, n_amax, n_radius) per band.
 
     At fixed (Sigma0, amax) the model is B_nu(T) times this shape [Jy/beam per
-    Jy/sr].  The shapes do not depend on the data or on the true Sigma0, amax
-    and T, so they are cached and reused across noise realizations and survey cells.
+    Jy/sr], with or without scattering.  The shapes do not depend on the data or
+    on the true Sigma0, amax, T and dust, so they are cached and reused across
+    noise realizations and survey cells.
     """
+    scattering = config.fit_opacity.scattering
     src = config.source
     key = (
         replace(config, source=replace(src, sigma0_g_cm2=1.0, amax_mm=1.0, temperature_K=1.0),
-                name="", seed=0, inject_noise=False, inject_calibration_error=False,
+                name="", seed=0, inject_noise=False, inject_calibration_error=False, opacity=OpacityConfig(),
                 inference=replace(config.inference, fixed_temperature_K=None, likelihood="independent",
                                   include_calibration=True, beam_aware=True,
-                                  temperature_K=InferenceConfig().temperature_K)),
-        bool(beam_aware), opacity.sha256 or id(opacity),
+                                  temperature_K=InferenceConfig().temperature_K,
+                                  opacity_model=None, opacity_table=None, scattering=None)),
+        bool(beam_aware), opacity.sha256 or id(opacity), scattering,
     )
     if cache and key in _SHAPE_CACHE:
         _SHAPE_CACHE.move_to_end(key)
@@ -185,7 +189,9 @@ def model_shapes(config: ExperimentConfig, beam_aware: bool, opacity: OpacityTab
     inf = config.inference
     edges = config.extraction.edges_arcsec
     sigma0, amax = 10.0 ** inf.log10_sigma0.values, 10.0 ** inf.log10_amax_mm.values
-    kappa = opacity.kappa_grid([b.frequency_GHz for b in config.bands], amax)  # (na, nb)
+    freqs = [b.frequency_GHz for b in config.bands]
+    kappa = opacity.kappa_grid(freqs, amax)  # (na, nb)
+    albedo = opacity.albedo_grid(freqs, amax) if scattering else np.zeros_like(kappa)
     r0, w = src.radius_arcsec, src.width_sigma_arcsec
     pix_r = np.sort(pixel_radius_arcsec(config.image).ravel())
     pix_r = pix_r[pix_r < edges[-1]]
@@ -198,7 +204,7 @@ def model_shapes(config: ExperimentConfig, beam_aware: bool, opacity: OpacityTab
         HT = op.matrix.T * beam_solid_angle_sr(band.beam_fwhm_arcsec)
         shape = np.empty((sigma0.size, amax.size, edges.size - 1))
         for ia in range(amax.size):
-            shape[:, ia, :] = -np.expm1(-kappa[ia, ib] * sigma0[:, None] * g[None, :]) @ HT
+            shape[:, ia, :] = slab_factor(kappa[ia, ib] * sigma0[:, None] * g[None, :], albedo[ia, ib]) @ HT
         shapes.append(shape)
     if cache:
         _SHAPE_CACHE[key] = shapes
@@ -222,12 +228,13 @@ def fit_grid(
     with ``config``, ``observed_profile`` and ``thermal_covariance``).
     ``beam_aware=False`` fits the intrinsic (unconvolved) ring model, annulus
     averaged, directly to the beam-convolved data: a deliberately misspecified
-    model.  The fitting opacity table may differ from the one used to simulate.
+    model.  The dust model and scattering of the fit are ``config.fit_opacity``,
+    which may differ from what was simulated; ``opacity`` replaces its table.
     """
     config = config or simulation.config
     inf = config.inference
     beam_aware = inf.beam_aware if beam_aware is None else bool(beam_aware)
-    opacity = opacity or OpacityTable.load(config.opacity.table_path)
+    opacity = opacity or OpacityTable.for_config(config.fit_opacity)
     src = config.source
     data = simulation.observed_profile
     bands = config.bands

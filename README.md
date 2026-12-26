@@ -3,10 +3,10 @@
 Given a true dust ring, a set of multi-band observations and a fitting model,
 how reliably are Σ₀, a_max and T recovered?
 
-MWRL simulates a face-on Gaussian dust ring at several wavelengths (DSHARP
-absorption opacities, full Planck function, per-band Gaussian beams, optional
-beam-correlated noise and flux-calibration errors), fits it on a 3D posterior
-grid, and compares the result with the known input — with and without beam
+MWRL simulates a face-on Gaussian dust ring at several wavelengths (six dust
+opacity models, with or without scattering, full Planck function, per-band
+Gaussian beams, optional beam-correlated noise and flux-calibration errors),
+fits it on a 3D posterior grid, and compares the result with the known input — with and without beam
 modelling. Design documents: `Bigplan.md` (long-term plan) and `v1.md` (v0.1
 specification).
 
@@ -26,9 +26,11 @@ cd sedfitting-lab
 .venv/bin/mwrl-app          # opens http://localhost:8501
 ```
 
-The sidebar follows the three layers of the design: **1 · true source**,
+The sidebar follows the three layers of the design: **1 · true source** (ring,
+dust model, scattering),
 **2 · observations** (beam size for all bands, and an editable band table:
-frequency, beam, RMS, calibration error), **3 · fitting assumptions** (fit or fix T, calibration marginalization,
+frequency, beam, RMS, calibration error), **3 · fitting assumptions** (fit or fix T, dust model and scattering
+if they should differ from the true ring, calibration marginalization,
 correlated or independent bins, prior ranges). Every change re-runs the
 experiment (about a second).
 
@@ -60,6 +62,40 @@ mwrl.save_run("results/ring_benchmark_001", sim, [aware, ignored])
 
 `fit_grid` evaluates exactly the configured grid; `fit_grid_adaptive` also
 zooms onto posteriors that are narrower than a few grid cells.
+
+## Dust models and scattering
+
+| ID | `model` | Composition | Porosity | Method |
+| --- | --- | --- | --- | --- |
+| M1 | `dsharp` (default) | DSHARP: 36 % water ice, 17 % silicates, 3 % troilite, 44 % refractory organics by volume (Birnstiel et al. 2018) | 0 % | Mie |
+| M2 | `dsharp-zubko` | DSHARP with the organics replaced by amorphous carbon (Zubko et al. 1996, sample BE, 1.8 g cm⁻³) | 0 % | Mie |
+| M3 | `ricci` | 60 % water ice, 30 % amorphous carbon (BE), 10 % silicates by volume, 1.7 g cm⁻³ (Ricci et al. 2010 without vacuum) | 0 % | Mie |
+| M4 | `diana` | 87 % pyroxene, 13 % amorphous carbon by mass (Woitke et al. 2016) | 25 % | DHS, f_max = 0.8 |
+| M5 | `dsharp-p90` | as M1 | 90 % | EMT + Mie |
+| M6 | `dsharp-zubko-p90` | as M2 | 90 % | EMT + Mie |
+
+All models use n(a) ∝ a^-3.5 from 0.1 μm to a_max and cover 20–1000 GHz.
+The solids are mixed with the Bruggeman rule; in M5 and M6 the vacuum is then
+added with the Maxwell-Garnett rule (vacuum as the matrix).
+
+```yaml
+opacity:
+  model: dsharp-zubko-p90   # or M6
+  scattering: true
+inference:
+  opacity_model: dsharp     # dust assumed in the fit; leave out for the same as the true ring
+  scattering: false         # likewise
+```
+
+With scattering on, the ring emits as an isothermal slab,
+I = B(T) [1 − exp(−τ) + ω F(τ, ω)] (Sierra et al. 2019; 2021, ApJS 257, 14,
+Eqs. 2–3), where τ is the absorption plus effective scattering optical depth and
+ω = κ_sca(1−g) / [κ_abs + κ_sca(1−g)] the effective albedo. Optically thin
+emission does not change; optically thick emission drops below B(T).
+
+To add a table of your own, set `opacity.table` to an `.npz` file with
+`amax_cm`, `frequency_GHz`, `kappa_abs` and `kappa_sca_eff` (see
+`scripts/build_dust_models.py`).
 
 ## Reliability surveys
 
@@ -100,7 +136,7 @@ Reading the maps:
 ```
 src/mwrl/
   config.py                 immutable experiment configuration, YAML I/O, validation
-  physics/                  opacity table, Planck function, Gaussian ring
+  physics/                  dust opacity tables, Planck function, isothermal slab with scattering, Gaussian ring
   observation/              2D images, beam convolution, noise + covariance, radial extraction,
                             fast profile-space simulator
   inference/                radial beam operator, grid posterior, posterior summaries
@@ -108,8 +144,9 @@ src/mwrl/
   diagnostics/              Plotly figures, comparison tables
   io/results.py             reproducible run directories
   interface/app.py          Streamlit lab
-  data/dsharp_absorption.npz  κ_abs(a_max, ν), 20–1000 GHz, n(a) ∝ a^-3.5
-scripts/build_opacity_table.py   regenerate the table (needs dsharp_opac)
+  data/*.npz                κ_abs and (1−g) κ_sca of every dust model: (a_max, ν), 20–1000 GHz, n(a) ∝ a^-3.5
+scripts/build_opacity_table.py   regenerate the DSHARP table (needs dsharp_opac)
+scripts/build_dust_models.py     regenerate the other tables (needs optool)
 scripts/check_calibration.py     prior-drawn coverage check (a few minutes)
 configs/ring_benchmark_001.yaml  benchmark C of the specification
 configs/survey_sigma_amax.yaml   example survey
@@ -129,6 +166,11 @@ normalization, noise-free truth recovery, grid convergence, and that optically
 thick data do not produce spurious constraints. Opacities and slab intensities
 agree with `../sedfitting-analysis/sed_fitting.py` to better than 10⁻⁴.
 
+The scattering solution is checked against a direct integration of the source
+function of Miyake & Nakagawa (1993), and the opacity tables against an
+independent Mie code (0.1 % at 230 GHz, a_max = 1 mm) and optool's built-in
+DIANA model (κ_abs within 1 %).
+
 ## Modelling choices to be aware of
 
 - **Global ring model.** Σ₀, a_max and T describe the whole ring; r₀ and the
@@ -136,6 +178,23 @@ agree with `../sedfitting-analysis/sed_fitting.py` to better than 10⁻⁴.
   ring therefore constrain Σ₀ even when the centre is optically thick. This is
   different from fitting each radial bin independently, as the earlier
   notebooks did.
+- **Scattering is approximate.** The solution above uses the two-stream
+  (Eddington) source function. Against an exact calculation for isotropic
+  scattering, face-on emission comes out up to about 15 % too faint near τ ~ 1
+  (absorption plus scattering) when the albedo is 0.9, and about 5 % when optically
+  thick.
+- **The DSHARP table is the published one** (`default_opacities_smooth.npz` of
+  dsharp_opac). For grains much larger than the wavelength that file absorbs less
+  than a direct Mie calculation gives (with optool, with an independent code and
+  with dsharp_opac's own Mie routine). After averaging over sizes, κ_abs agrees
+  within about 2 % up to a_max = 1 mm; at 100–345 GHz the direct calculation is
+  0–14 % higher at 5 mm, 13–20 % at 10 mm and 21–34 % at 30 mm. For grains much
+  smaller than the wavelength (1−g) κ_sca is 11 % lower. M2–M6 are direct
+  calculations, so comparing them with M1 includes this difference.
+- **Ricci (M3) carbon.** M3 uses the BE carbon sample, as M2 does. The Ricci table
+  of dsharp_opac uses the ACH2 sample, measured only to 0.9 mm; for a_max up to
+  about 0.1 mm its κ_abs at 100 GHz is lower by nearly a factor of 2.
+- **DIANA (M4)** relies on extrapolated pyroxene constants beyond 0.5 mm.
 - **Beam-ignored fit** compares the annulus-averaged *intrinsic* model directly
   with the beam-convolved data (a deliberately wrong model).
 - **Noise** is white noise smoothed to a beam-sized correlation length, not
@@ -147,5 +206,5 @@ agree with `../sedfitting-analysis/sed_fitting.py` to better than 10⁻⁴.
   predictions.
 
 Not yet implemented: inclination, elliptical beams, free ring geometry, radial
-a_max or T profiles, scattering, visibilities, per-radial-bin fitting, and
+a_max or T profiles, visibilities, per-radial-bin fitting, and
 automatic comparison of band combinations.

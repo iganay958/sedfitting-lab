@@ -15,6 +15,8 @@ from typing import Optional, Tuple
 import numpy as np
 import yaml
 
+from .physics.opacity import dust_model
+
 # Representative ALMA band centre frequencies [GHz] offered as defaults.
 ALMA_BANDS_GHZ = {
     "B1": 40.0,
@@ -102,14 +104,14 @@ class ImageGrid:
 
 @dataclass(frozen=True)
 class OpacityConfig:
-    model_name: str = "dsharp"
-    table_path: Optional[str] = None  # None -> table bundled with the package
+    model_name: str = "dsharp"  # name or ID in mwrl.DUST_MODELS; a free label if table_path is set
+    table_path: Optional[str] = None  # None -> table bundled for model_name
     size_distribution_index: float = 3.5
     scattering: bool = False
 
     def __post_init__(self):
-        if self.scattering:
-            raise ValueError("Scattering is not supported in MWRL v0.1")
+        if self.table_path is None:
+            object.__setattr__(self, "model_name", dust_model(self.model_name).name)
 
 
 @dataclass(frozen=True)
@@ -170,8 +172,14 @@ class InferenceConfig:
     # "gaussian_covariance": beam-correlated annuli; "independent": diagonal only.
     likelihood: str = "gaussian_covariance"
     include_calibration: bool = True
+    # Dust assumed in the fit; None -> the same as the true source.
+    opacity_model: Optional[str] = None
+    opacity_table: Optional[str] = None
+    scattering: Optional[bool] = None
 
     def __post_init__(self):
+        if self.opacity_model is not None and self.opacity_table is None:
+            object.__setattr__(self, "opacity_model", dust_model(self.opacity_model).name)
         if self.likelihood not in ("gaussian_covariance", "independent"):
             raise ValueError("likelihood must be 'gaussian_covariance' or 'independent'")
         if self.fixed_temperature_K is not None:
@@ -230,6 +238,16 @@ class ExperimentConfig:
         if self.extraction.edges_arcsec[-1] > half:
             raise ValueError("radial extraction extends beyond the image")
 
+    @property
+    def fit_opacity(self) -> OpacityConfig:
+        """Dust model and scattering used by the fit (see the last fields of InferenceConfig)."""
+        inf, op = self.inference, self.opacity
+        if inf.opacity_table is not None:
+            op = replace(op, model_name=inf.opacity_model or "custom", table_path=inf.opacity_table)
+        elif inf.opacity_model is not None:
+            op = replace(op, model_name=inf.opacity_model, table_path=None)
+        return op if inf.scattering is None else replace(op, scattering=bool(inf.scattering))
+
     def with_inference(self, **changes) -> "ExperimentConfig":
         return replace(self, inference=replace(self.inference, **changes))
 
@@ -267,6 +285,9 @@ class ExperimentConfig:
                 "likelihood": inf.likelihood,
                 "include_calibration": inf.include_calibration,
                 "fixed_temperature_K": inf.fixed_temperature_K,
+                "opacity_model": inf.opacity_model,
+                "opacity_table": inf.opacity_table,
+                "scattering": inf.scattering,
                 "parameters": {
                     "log10_sigma0": _axis_to_dict(inf.log10_sigma0),
                     "log10_amax_mm": _axis_to_dict(inf.log10_amax_mm),
@@ -309,6 +330,9 @@ class ExperimentConfig:
             fixed_temperature_K=inf.get("fixed_temperature_K"),
             likelihood=inf.get("likelihood", "gaussian_covariance"),
             include_calibration=bool(inf.get("include_calibration", True)),
+            opacity_model=inf.get("opacity_model"),
+            opacity_table=inf.get("opacity_table"),
+            scattering=None if inf.get("scattering") is None else bool(inf["scattering"]),
         )
         return cls(
             name=exp.get("name", "experiment"),

@@ -35,7 +35,7 @@ def _provenance(config: ExperimentConfig) -> dict:
 
     from .. import __version__
 
-    table = OpacityTable.load(config.opacity.table_path)
+    table, fit_table = OpacityTable.for_config(config.opacity), OpacityTable.for_config(config.fit_opacity)
     return {
         "mwrl_version": __version__,
         "created_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -43,6 +43,9 @@ def _provenance(config: ExperimentConfig) -> dict:
         "opacity_table": table.path,
         "opacity_table_sha256": table.sha256,
         "opacity_metadata": {k: v for k, v in table.metadata.items()},
+        "fit_opacity_table": fit_table.path,
+        "fit_opacity_table_sha256": fit_table.sha256,
+        "fit_opacity_metadata": {k: v for k, v in fit_table.metadata.items()},
         "seed": int(config.seed),
         "python": platform.python_version(),
         "dependencies": {

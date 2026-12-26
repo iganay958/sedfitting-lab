@@ -159,7 +159,8 @@ def _run_cell(base: ExperimentConfig, survey: SurveyConfig, ix: int, iy: int):
         cfg = apply_parameter(cfg, survey.y.parameter, survey.y.values[iy])
         cfg = replace(cfg, inject_noise=survey.inject_noise,
                       inject_calibration_error=survey.inject_calibration_error)
-        opacity = OpacityTable.load(cfg.opacity.table_path)
+        opacity = OpacityTable.for_config(cfg.opacity)
+        fit_opacity = OpacityTable.for_config(cfg.fit_opacity)
         fit = fit_grid_adaptive if survey.adaptive else fit_grid
         fixed_T = cfg.inference.fixed_temperature_K is not None
         for k in range(n_real):
@@ -167,7 +168,7 @@ def _run_cell(base: ExperimentConfig, survey: SurveyConfig, ix: int, iy: int):
             data = simulate_profiles(cfg, opacity, rng)
             tau = data.peak_optical_depth
             for f, name in enumerate(survey.fits):
-                res = fit(data, cfg, beam_aware=(name == "beam_aware"), opacity=opacity)
+                res = fit(data, cfg, beam_aware=(name == "beam_aware"), opacity=fit_opacity)
                 chi2[f, k] = res.reduced_chi2
                 for ip, p in enumerate(post.PARAMS):
                     truth = res.truth[p]
