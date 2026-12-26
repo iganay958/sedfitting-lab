@@ -105,6 +105,15 @@ def apply_preset():
     st.session_state["band_editor_version"] = st.session_state.get("band_editor_version", 0) + 1
 
 
+def apply_common_beam():
+    if st.session_state["beam_all"] is None:
+        return
+    table = st.session_state["band_table_edited"].reset_index(drop=True)
+    table["Beam FWHM [″]"] = st.session_state["beam_all"]
+    st.session_state["band_table"] = table
+    st.session_state["band_editor_version"] += 1
+
+
 if "band_table" not in st.session_state:
     st.session_state["preset"] = next(iter(PRESETS))
     apply_preset()
@@ -147,7 +156,9 @@ c2.number_input("Ring width σ [au]", min_value=0.1, max_value=100.0, key="width
                 help="Gaussian standard deviation (FWHM = 2.355 σ).")
 
 sb.header("2 · Observations")
-sb.caption("Edit cells, or add/remove rows. Any frequency within 20–1000 GHz works.")
+beam_slot = sb.container()  # filled below: the beam field shows what the table holds
+sb.caption("Edit cells, or add/remove rows. Any frequency within 20–1000 GHz works. "
+           "Scroll the table sideways to set the beam, RMS and calibration error of each band.")
 edited = sb.data_editor(
     st.session_state["band_table"],
     key=f"band_editor_{st.session_state.get('band_editor_version', 0)}",
@@ -161,6 +172,14 @@ edited = sb.data_editor(
         "Flux cal. error [%]": st.column_config.NumberColumn(min_value=0.0, max_value=50.0, default=0.0),
     },
 )
+st.session_state["band_table_edited"] = edited
+beams = edited["Beam FWHM [″]"].dropna().unique()
+st.session_state["beam_all"] = float(beams[0]) if len(beams) == 1 else None
+beam_slot.number_input("Beam size, all bands [″]", min_value=0.005, max_value=1.0, value=None, step=0.005,
+                       format="%.4g", key="beam_all", on_change=apply_common_beam,
+                       placeholder="Differs between bands",
+                       help="FWHM of the circular Gaussian beam. Sets every band at once; for different "
+                            "beams, edit the Beam FWHM column of the table.")
 quick = sb.multiselect("Quick add ALMA band", [b for b in mwrl.ALMA_BANDS_GHZ], default=[],
                        placeholder="Add a band…", key="quick_add")
 if quick:
@@ -255,6 +274,12 @@ try:
     )
 except (ValueError, KeyError) as err:
     st.error(f"This setup cannot be simulated: {err}")
+    if "field of view" in str(err):
+        st.info("Increase *Image size* or *Pixel scale* under *Image and radial extraction* in the sidebar, "
+                "or choose a smaller beam.")
+    elif "pixel scale" in str(err):
+        st.info("Lower *Pixel scale* under *Image and radial extraction* in the sidebar (and increase "
+                "*Image size* if the field of view becomes too small).")
     st.stop()
 
 # the simulation does not depend on the inference block: keep its cache key separate
