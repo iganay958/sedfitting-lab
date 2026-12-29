@@ -104,4 +104,4 @@ def quantile_position(axis, mass, value) -> float:
     """CDF of the marginal evaluated at ``value``."""
     mass = np.asarray(mass, dtype=float)
     cdf = np.concatenate([[0.0], np.cumsum(mass)]) / mass.sum()
-    return float(np.interp(value, cell_edges(axis), cdf, left=0.0, right=1.0))
+    return min(1.0, float(np.interp(value, cell_edges(axis), cdf, left=0.0, right=1.0)))  # cdf may round to 1 + 2e-16

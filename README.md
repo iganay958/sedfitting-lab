@@ -145,8 +145,8 @@ src/mwrl/
   io/results.py             reproducible run directories
   interface/app.py          Streamlit lab
   data/*.npz                κ_abs and (1−g) κ_sca of every dust model: (a_max, ν), 20–1000 GHz, n(a) ∝ a^-3.5
-scripts/build_opacity_table.py   regenerate the DSHARP table (needs dsharp_opac)
-scripts/build_dust_models.py     regenerate the other tables (needs optool)
+scripts/build_dust_models.py     regenerate the dust tables (needs optool)
+scripts/build_opacity_table.py   rebuild the published DSHARP table, for comparison (needs dsharp_opac)
 scripts/check_calibration.py     prior-drawn coverage check (a few minutes)
 configs/ring_benchmark_001.yaml  benchmark C of the specification
 configs/survey_sigma_amax.yaml   example survey
@@ -163,12 +163,14 @@ The suite covers the checks listed in `v1.md` §8: optically thin/thick limits,
 flux conservation, 2D-versus-radial-operator agreement (better than 10⁻³),
 narrow-beam limit, noise covariance against Monte Carlo, posterior
 normalization, noise-free truth recovery, grid convergence, and that optically
-thick data do not produce spurious constraints. Opacities and slab intensities
-agree with `../sedfitting-analysis/sed_fitting.py` to better than 10⁻⁴.
+thick data do not produce spurious constraints. With the published DSHARP table,
+opacities and slab intensities agree with `../sedfitting-analysis/sed_fitting.py`
+to better than 10⁻⁴ (see the note on DSHARP opacities below).
 
 The scattering solution is checked against a direct integration of the source
 function of Miyake & Nakagawa (1993), and the opacity tables against an
-independent Mie code (0.1 % at 230 GHz, a_max = 1 mm) and optool's built-in
+independent Mie code (κ_abs within 0.1 %: M1 at ten points, 100–345 GHz and
+a_max = 0.1–10 mm; M2, M3, M5 and M6 at 230 GHz and 1 mm) and optool's built-in
 DIANA model (κ_abs within 1 %).
 
 ## Modelling choices to be aware of
@@ -183,14 +185,15 @@ DIANA model (κ_abs within 1 %).
   scattering, face-on emission comes out up to about 15 % too faint near τ ~ 1
   (absorption plus scattering) when the albedo is 0.9, and about 5 % when optically
   thick.
-- **The DSHARP table is the published one** (`default_opacities_smooth.npz` of
-  dsharp_opac). For grains much larger than the wavelength that file absorbs less
-  than a direct Mie calculation gives (with optool, with an independent code and
-  with dsharp_opac's own Mie routine). After averaging over sizes, κ_abs agrees
-  within about 2 % up to a_max = 1 mm; at 100–345 GHz the direct calculation is
-  0–14 % higher at 5 mm, 13–20 % at 10 mm and 21–34 % at 30 mm. For grains much
-  smaller than the wavelength (1−g) κ_sca is 11 % lower. M2–M6 are direct
-  calculations, so comparing them with M1 includes this difference.
+- **DSHARP opacities (M1) are recomputed**, not taken from the table published
+  with dsharp_opac (`default_opacities_smooth.npz`, averaged over sizes with its
+  `size_average_opacity`), which MWRL used before. At 100–345 GHz the published
+  κ_abs is up to 10 % too high for a_max between about 0.1 and 1 mm, on the steep
+  rise near a_max ~ λ/2π, because its size average reaches half a grid cell beyond
+  a_max. It is too low for large grains, by 12–17 % at 10 mm and 17–25 % at 30 mm,
+  because the single-size opacities in the file are too low there. Results from
+  studies that used the published table differ accordingly. To use it here, run
+  `scripts/build_opacity_table.py` and set `opacity.table`.
 - **Ricci (M3) carbon.** M3 uses the BE carbon sample, as M2 does. The Ricci table
   of dsharp_opac uses the ACH2 sample, measured only to 0.9 mm; for a_max up to
   about 0.1 mm its κ_abs at 100 GHz is lower by nearly a factor of 2.

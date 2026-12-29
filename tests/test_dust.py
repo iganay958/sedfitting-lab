@@ -60,8 +60,8 @@ def test_scattering_dims_optically_thick_emission(opacity):
 
 
 # ---- dust models ------------------------------------------------------
-# kappa_abs [cm^2/g] at 230 GHz for amax = 1 mm: the published DSHARP table, and an independent Mie code for the others
-REFERENCE = {"dsharp": 1.8788, "dsharp-zubko": 11.734, "ricci": 13.574, "dsharp-p90": 0.4199, "dsharp-zubko-p90": 2.6414}
+# kappa_abs [cm^2/g] at 230 GHz for amax = 1 mm from an independent Mie code
+REFERENCE = {"dsharp": 1.8665, "dsharp-zubko": 11.734, "ricci": 13.574, "dsharp-p90": 0.4199, "dsharp-zubko-p90": 2.6414}
 
 
 @pytest.mark.parametrize("name", mwrl.DUST_MODELS)

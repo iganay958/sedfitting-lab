@@ -1,11 +1,13 @@
-"""Precompute the DSHARP size-averaged absorption opacity table used by MWRL.
+"""Rebuild the DSHARP table from the opacities published with dsharp_opac.
 
-Run once with an environment that has ``dsharp_opac`` installed:
+MWRL used this table as its DSHARP model before computing its own with
+``build_dust_models.py``.  It is only needed to compare with older results.
+Run with an environment that has ``dsharp_opac`` installed:
 
-    python scripts/build_opacity_table.py
+    python scripts/build_opacity_table.py [dsharp_published.npz]
 
-The output ``src/mwrl/data/dsharp_absorption.npz`` holds kappa_abs(amax, frequency)
-for an n(a) ~ a^-q size distribution, so MWRL itself never needs dsharp_opac.
+and set ``opacity.table`` in the configuration to the output file, which holds
+kappa_abs(amax, frequency) and kappa_sca_eff for an n(a) ~ a^-q size distribution.
 """
 import hashlib
 import os
@@ -20,7 +22,7 @@ import dsharp_opac as opacity  # noqa: E402
 
 C_CM_S = 2.99792458e10
 Q = 3.5
-OUT = Path(__file__).resolve().parents[1] / "src" / "mwrl" / "data" / "dsharp_absorption.npz"
+OUT = Path(sys.argv[1] if len(sys.argv) > 1 else "dsharp_published.npz")
 
 
 def main():

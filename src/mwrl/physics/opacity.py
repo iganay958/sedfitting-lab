@@ -1,8 +1,7 @@
 """Tabulated dust opacities kappa(amax, frequency) for several dust models.
 
-The tables are precomputed (``scripts/build_opacity_table.py`` for DSHARP,
-``scripts/build_dust_models.py`` for the others) and size-averaged over
-n(a) ~ a^-3.5 between a fixed a_min and a_max.  They hold the absorption
+The tables are precomputed with optool (``scripts/build_dust_models.py``) and
+size-averaged over n(a) ~ a^-3.5 from 0.1 micron to a_max.  They hold the absorption
 opacity and the effective scattering opacity (1 - g) kappa_sca.  Interpolation
 is bilinear in (log amax, log nu) of log kappa, and extrapolation outside the
 table raises instead of silently continuing.
@@ -38,7 +37,7 @@ _ZUBKO = "DSHARP with the refractory organics replaced by amorphous carbon (Zubk
 DUST_MODELS = {
     m.name: m
     for m in (
-        DustModel("dsharp", "M1", "DSHARP", _DSHARP, 0.0, "Mie", "dsharp_absorption.npz"),
+        DustModel("dsharp", "M1", "DSHARP", _DSHARP, 0.0, "Mie", "dsharp.npz"),
         DustModel("dsharp-zubko", "M2", "DSHARP-Zubko", _ZUBKO, 0.0, "Mie", "dsharp-zubko.npz"),
         DustModel("ricci", "M3", "Ricci",
                   "water ice 60 %, amorphous carbon 30 %, silicates 10 % by volume (Ricci et al. 2010, compact)",

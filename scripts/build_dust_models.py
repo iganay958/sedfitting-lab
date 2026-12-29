@@ -1,12 +1,11 @@
-"""Compute the alternative dust opacity tables of MWRL with optool.
+"""Compute the dust opacity tables of MWRL with optool.
 
     git clone https://github.com/cdominik/optool && make -C optool multi=true
     python scripts/build_dust_models.py path/to/optool [output directory] [model ...]
 
 Writes one ``src/mwrl/data/<model>.npz`` per entry of ``MODELS`` with
 kappa_abs(amax, frequency) and kappa_sca_eff = (1 - g) kappa_sca, averaged over
-n(a) ~ a^-3.5 from 0.1 micron to amax.  The default DSHARP table comes from
-``build_opacity_table.py`` instead; ``dsharp`` can still be built here as a check.
+n(a) ~ a^-3.5 from 0.1 micron to amax.
 
 Refractive indices are read from optool's own ``lnk_data`` and mixed below;
 optool then does the Mie or DHS scattering calculation.
