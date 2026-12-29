@@ -50,3 +50,24 @@ def test_too_large_beam_explains_the_fix(app):
     assert any("Image size" in i.value for i in app.info)
     next(s for s in app.select_slider if s.label == "Image size [pixels]").set_value(1024).run()
     assert not app.error and not app.exception
+
+
+def test_dust_and_scattering_controls(app):
+    assert app.selectbox(key="dust").value == "dsharp" and not app.toggle(key="scattering").value
+    assert any("fitted with: the same" in c.value for c in app.caption)
+    app.selectbox(key="dust").set_value("dsharp-zubko-p90")
+    app.toggle(key="scattering").set_value(True).run()
+    assert not app.exception and not app.error
+    assert any("M6 · DSHARP-Zubko, 90 % porous, with scattering" in c.value for c in app.caption)
+    app.selectbox(key="fit_dust").set_value("dsharp")
+    app.selectbox(key="fit_scattering").set_value("Neglected").run()
+    assert not app.exception and not app.error
+    assert any("fitted with: M1 · DSHARP, no scattering" in c.value for c in app.caption)
+    assert any("the bias includes this mismatch" in m.value for m in app.markdown)
+
+
+@pytest.mark.parametrize("name", mwrl.DUST_MODELS)
+def test_every_dust_model_runs_in_the_app(app, name):
+    app.selectbox(key="dust").set_value(name)
+    app.toggle(key="scattering").set_value(True).run()
+    assert not app.exception and not app.error

@@ -17,10 +17,11 @@ def test_planck_limits():
 
 
 def test_opacity_reference_values(opacity):
-    # values of dsharp_opac size_average_opacity(q=3.5), as used in sed_fitting.py
-    assert opacity.kappa_abs_at(100.0, 1.0) == pytest.approx(0.3096, rel=2e-3)
-    assert opacity.kappa_abs_at(230.0, 1.0) == pytest.approx(1.8788, rel=2e-3)
-    assert opacity.kappa_abs_at(230.0, 0.1) == pytest.approx(0.41856, rel=2e-3)
+    # DSHARP mixture, independent Mie code with 400 grain sizes per decade: (GHz, amax [mm], kappa_abs)
+    for nu, amax, kappa in ((100.0, 1.0, 0.30458), (230.0, 1.0, 1.86654), (230.0, 0.1, 0.41608),
+                            (230.0, 0.258, 0.78174), (345.0, 0.172, 1.53930),  # steep rise near lambda / 2 pi
+                            (100.0, 10.0, 0.39598), (230.0, 10.0, 1.21400)):
+        assert opacity.kappa_abs_at(nu, amax) == pytest.approx(kappa, rel=2e-3)
 
 
 def test_opacity_exact_on_nodes_and_vectorized(opacity):

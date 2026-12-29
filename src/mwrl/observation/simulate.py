@@ -30,7 +30,7 @@ class Simulation:
     thermal_covariance: Tuple[np.ndarray, ...]  # per band (radius, radius) (Jy/beam)^2
     beam_solid_angle_sr: np.ndarray  # (band,)
     applied_gain: np.ndarray  # (band,) multiplicative calibration factor used
-    peak_optical_depth: np.ndarray  # (band,) tau at the ring centre
+    peak_optical_depth: np.ndarray  # (band,) absorption tau at the ring centre
 
     @property
     def band_names(self):
@@ -55,7 +55,7 @@ def simulate(config: ExperimentConfig, opacity: OpacityTable | None = None) -> S
     ``config.inject_noise = False`` adds no random noise, but the per-band RMS
     still defines the uncertainty model used by the likelihood.
     """
-    opacity = opacity or OpacityTable.load(config.opacity.table_path)
+    opacity = opacity or OpacityTable.for_config(config.opacity)
     grid, src = config.image, config.source
     r_arcsec = pixel_radius_arcsec(grid)
     r_au = r_arcsec * src.distance_pc
@@ -72,7 +72,8 @@ def simulate(config: ExperimentConfig, opacity: OpacityTable | None = None) -> S
     tau_peak = np.empty(n)
     covs = []
     for i, band in enumerate(config.bands):
-        intrinsic[i] = intrinsic_intensity(r_au, src, band.frequency_GHz, opacity)
+        intrinsic[i] = intrinsic_intensity(
+            r_au, src, band.frequency_GHz, opacity, config.opacity.scattering)
         omega[i] = beam_solid_angle_sr(band.beam_fwhm_arcsec)
         sigma_pix = fwhm_to_sigma(band.beam_fwhm_arcsec) / grid.pixel_scale_arcsec
         convolved[i] = convolve_gaussian(intrinsic[i], sigma_pix) * omega[i]

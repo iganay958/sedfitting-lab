@@ -15,8 +15,8 @@ source:
   inclination_deg: 0.0
 
 opacity:
-  model: dsharp
-  table: null            # null = table bundled with the package
+  model: dsharp          # dsharp, dsharp-zubko, ricci, diana, dsharp-p90, dsharp-zubko-p90 (or M1 ... M6)
+  table: null            # null = table bundled for this model
   size_distribution_index: 3.5
   scattering: false
 
@@ -42,6 +42,8 @@ inference:
   method: grid
   beam_aware: true
   likelihood: gaussian_covariance
+  opacity_model: null    # dust assumed in the fit; null = same as the true source
+  scattering: null       # true or false to include or neglect it in the fit; null = same as the true source
   parameters:
     log10_sigma0: {min: -3.0, max: 1.0, n: 81}
     log10_amax_mm: {min: -2.0, max: 1.0, n: 91}

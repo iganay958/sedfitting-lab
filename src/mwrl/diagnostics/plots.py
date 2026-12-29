@@ -139,7 +139,7 @@ def plot_radial_profiles(simulation, results=None) -> go.Figure:
     r = simulation.r_centers_arcsec
     sig = simulation.profile_sigma() * 1e3
     n = len(cfg.bands)
-    opacity = OpacityTable.load(cfg.opacity.table_path)
+    opacity = OpacityTable.for_config(cfg.opacity)
     r_fine = np.linspace(simulation.r_edges_arcsec[0], simulation.r_edges_arcsec[-1], 400)
     fig = make_subplots(
         rows=1, cols=n, horizontal_spacing=0.07,
@@ -150,7 +150,8 @@ def plot_radial_profiles(simulation, results=None) -> go.Figure:
         fig.add_trace(
             go.Scatter(
                 x=r_fine,
-                y=intrinsic_intensity(r_fine * cfg.source.distance_pc, cfg.source, b.frequency_GHz, opacity)
+                y=intrinsic_intensity(r_fine * cfg.source.distance_pc, cfg.source, b.frequency_GHz, opacity,
+                                      cfg.opacity.scattering)
                 * simulation.beam_solid_angle_sr[i] * 1e3,
                 mode="lines", line=dict(color=MUTED, width=1.5, dash="dot"),
                 name="Intrinsic (no beam)", legendgroup="intr", showlegend=first,
@@ -206,24 +207,37 @@ def plot_residuals(simulation, results) -> go.Figure:
 
 
 def plot_optical_depth(simulation, opacity: OpacityTable | None = None) -> go.Figure:
-    """True optical depth profile tau_nu(r) of each band."""
+    """True optical depth profile of each band: absorption (solid) and, if the
+    ring scatters, absorption + effective scattering (dashed)."""
     cfg = simulation.config
     src = cfg.source
-    opacity = opacity or OpacityTable.load(cfg.opacity.table_path)
+    opacity = opacity or OpacityTable.for_config(cfg.opacity)
     r_au = np.linspace(max(0, src.radius_au - 4 * src.width_sigma_au), src.radius_au + 4 * src.width_sigma_au, 300)
     fig = go.Figure()
+    peak = simulation.peak_optical_depth.max()
     for i, b in enumerate(cfg.bands):
         tau = optical_depth(r_au, src, b.frequency_GHz, opacity)
+        name = f"{b.name} (peak τ = {tau.max():.2g}"
+        if cfg.opacity.scattering:
+            total = tau / (1.0 - opacity.albedo_at(b.frequency_GHz, src.amax_mm))
+            name += f", {total.max():.2g} with scattering"
         fig.add_trace(go.Scatter(
-            x=r_au / src.distance_pc, y=tau, mode="lines", name=f"{b.name} (peak τ = {tau.max():.2g})",
+            x=r_au / src.distance_pc, y=tau, mode="lines", name=name + ")", legendgroup=b.name,
             line=dict(color=band_color(b.name, i), width=2),
             hovertemplate="r %{x:.3f}″<br>τ = %{y:.3g}<extra>" + b.name + "</extra>",
         ))
+        if cfg.opacity.scattering:
+            peak = max(peak, total.max())
+            fig.add_trace(go.Scatter(
+                x=r_au / src.distance_pc, y=total, mode="lines", legendgroup=b.name, showlegend=False,
+                line=dict(color=band_color(b.name, i), width=1.5, dash="dash"),
+                hovertemplate="r %{x:.3f}″<br>τ = %{y:.3g}<extra>" + b.name + " with scattering</extra>",
+            ))
     fig.add_hline(y=1, line=dict(color=MUTED, width=1, dash="dash"), annotation_text="τ = 1",
                   annotation_font_color=MUTED)
     fig.update_xaxes(title_text="Radius [arcsec]")
     fig.update_yaxes(title_text="Optical depth τ<sub>ν</sub>", type="log", dtick=1,
-                     range=[np.log10(1e-2), np.log10(max(3.0, 2 * simulation.peak_optical_depth.max()))])
+                     range=[np.log10(1e-2), np.log10(max(3.0, 2 * peak))])
     return _style(fig, 360)
 
 
@@ -231,7 +245,7 @@ def plot_spectral_index(simulation, opacity: OpacityTable | None = None) -> go.F
     """Spectral index between adjacent bands: observed profiles versus the intrinsic ring."""
     cfg = simulation.config
     src = cfg.source
-    opacity = opacity or OpacityTable.load(cfg.opacity.table_path)
+    opacity = opacity or OpacityTable.for_config(cfg.opacity)
     order = np.argsort([b.frequency_GHz for b in cfg.bands])
     r = simulation.r_centers_arcsec
     r_fine = np.linspace(r[0], r[-1], 300)
@@ -244,8 +258,8 @@ def plot_spectral_index(simulation, opacity: OpacityTable | None = None) -> go.F
         with np.errstate(invalid="ignore", divide="ignore"):
             alpha_obs = np.log(Ij / Ii) / lognu
         true = np.log(
-            intrinsic_intensity(r_fine * src.distance_pc, src, bj.frequency_GHz, opacity)
-            / intrinsic_intensity(r_fine * src.distance_pc, src, bi.frequency_GHz, opacity)
+            intrinsic_intensity(r_fine * src.distance_pc, src, bj.frequency_GHz, opacity, cfg.opacity.scattering)
+            / intrinsic_intensity(r_fine * src.distance_pc, src, bi.frequency_GHz, opacity, cfg.opacity.scattering)
         ) / lognu
         name = f"{bi.name}–{bj.name}"
         color = CATEGORICAL[k % len(CATEGORICAL)]

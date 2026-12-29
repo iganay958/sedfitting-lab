@@ -41,12 +41,14 @@ from .inference.grid import FitResult, fit_grid, fit_grid_adaptive
 from .io.results import load_run, save_run
 from .observation.fast import ProfileData, simulate_profiles
 from .observation.simulate import Simulation, simulate
-from .physics.opacity import OpacityTable
+from .physics.opacity import DUST_MODELS, DustModel, OpacityTable
 
 __version__ = "0.2.0"
 
 __all__ = [
     "ALMA_BANDS_GHZ",
+    "DUST_MODELS",
+    "DustModel",
     "ExperimentConfig",
     "Extraction",
     "FitResult",

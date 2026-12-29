@@ -133,6 +133,20 @@ def run_fit(sim_yaml: str, fit_yaml: str, beam_aware: bool, zoom: bool):
     return fit(run_simulation(sim_yaml), cfg, beam_aware=beam_aware)
 
 
+def dust_label(name):
+    m = mwrl.DUST_MODELS[name]
+    return f"{m.id} · {m.label}"
+
+
+def dust_details(name):
+    m = mwrl.DUST_MODELS[name]
+    return f"{m.composition[0].upper()}{m.composition[1:]}. Porosity {100 * m.porosity:.0f} %, {m.method}."
+
+
+def dust_text(op):
+    return f"{dust_label(op.model_name)}, {'with' if op.scattering else 'no'} scattering"
+
+
 # ----------------------------------------------------------------------
 # sidebar: the three layers
 # ----------------------------------------------------------------------
@@ -147,13 +161,21 @@ c1, c2 = sb.columns(2)
 c1.number_input("Σ₀ [g cm⁻²]", min_value=1e-4, max_value=100.0, key="sigma0", format="%.4g",
                 help="Peak dust surface density of the Gaussian ring.")
 c2.number_input("a_max [mm]", min_value=1e-3, max_value=100.0, key="amax", format="%.4g",
-                help="Maximum grain size of an n(a) ∝ a^-3.5 distribution (DSHARP opacities).")
+                help="Maximum grain size of an n(a) ∝ a^-3.5 distribution.")
 c1.number_input("T [K]", min_value=3.0, max_value=300.0, key="temp", format="%.4g",
                 help="Uniform dust temperature.")
 c2.number_input("Distance [pc]", min_value=10.0, max_value=1000.0, value=140.0, key="distance")
 c1.number_input("Ring radius r₀ [au]", min_value=1.0, max_value=500.0, key="radius", format="%.4g")
 c2.number_input("Ring width σ [au]", min_value=0.1, max_value=100.0, key="width", format="%.4g",
                 help="Gaussian standard deviation (FWHM = 2.355 σ).")
+true_dust = sb.selectbox("Dust model", list(mwrl.DUST_MODELS), format_func=dust_label, key="dust",
+                         help="Opacities κ(a_max, ν). EMT: the porous grain is one homogeneous material with "
+                              "an effective refractive index.")
+sb.caption(dust_details(true_dust))
+true_scattering = sb.toggle(
+    "Include scattering", key="scattering",
+    help="Isothermal slab with scattering (Sierra et al. 2021), using the effective scattering opacity "
+         "(1 − g) κ_sca. Off: absorption only, I = B(T) [1 − exp(−τ)].")
 
 sb.header("2 · Observations")
 beam_slot = sb.container()  # filled below: the beam field shows what the table holds
@@ -205,6 +227,12 @@ fixed_T = None
 if temp_mode == "Fix T":
     fixed_T = sb.number_input("Assumed T [K]", min_value=3.0, max_value=300.0, value=20.0,
                               help="May differ from the true T to test the bias from a wrong assumption.")
+SAME = "Same as the true ring"
+fit_dust = sb.selectbox("Dust model in the fit", [SAME, *mwrl.DUST_MODELS], key="fit_dust",
+                        format_func=lambda k: k if k == SAME else dust_label(k),
+                        help="Choose another model to test the bias from assuming the wrong dust.")
+fit_scattering = sb.selectbox("Scattering in the fit", [SAME, "Included", "Neglected"], key="fit_scattering",
+                              help="Neglect it for a scattering ring to test the bias of an absorption-only fit.")
 include_cal = sb.toggle("Marginalize over flux-calibration errors", value=True)
 independent = sb.toggle("Treat radial bins as independent", value=False,
                         help="Ignore the beam-induced correlation between neighbouring annuli "
@@ -254,8 +282,9 @@ try:
         n_half = max(2, int(np.ceil(half_span / dr)))
         r_min = max(0.0, source.radius_arcsec - n_half * dr)
         r_max = r_min + (2 * n_half if r_min > 0 else n_half + int(source.radius_arcsec / dr)) * dr
-    opacity = mwrl.OpacityTable.load()
-    a_lim = np.log10(opacity.amax_range_mm)
+    opacity = mwrl.OpacityConfig(true_dust, scattering=true_scattering)
+    fit_model = None if fit_dust == SAME else fit_dust
+    a_lim = np.log10(mwrl.OpacityTable.load(model=fit_model or true_dust).amax_range_mm)
     a_lo, a_hi = max(a_lo, a_lim[0]), min(a_hi, a_lim[1])
     inference = mwrl.InferenceConfig(
         log10_sigma0=mwrl.GridAxis(s_lo, s_hi, int(round((s_hi - s_lo) * per_dex)) + 1),
@@ -264,9 +293,11 @@ try:
         fixed_temperature_K=fixed_T,
         likelihood="independent" if independent else "gaussian_covariance",
         include_calibration=include_cal,
+        opacity_model=fit_model,
+        scattering={SAME: None, "Included": True, "Neglected": False}[fit_scattering],
     )
     config = mwrl.ExperimentConfig(
-        name="interactive", seed=int(seed), source=source, bands=bands,
+        name="interactive", seed=int(seed), source=source, bands=bands, opacity=opacity,
         image=mwrl.ImageGrid(int(npix), float(pix)),
         inject_noise=inject_noise, inject_calibration_error=inject_cal,
         extraction=mwrl.Extraction(float(r_min), float(r_max), float(dr)),
@@ -304,12 +335,15 @@ ring_fwhm = 2.3548 * source.width_sigma_arcsec
 m = st.columns(4)
 m[0].metric("Bands", band_txt)
 m[1].metric("Peak optical depth", " / ".join(f"{t:.2g}" for t in sim.peak_optical_depth),
-            help="τ at the ring centre, in band order.")
+            help="Absorption τ at the ring centre, in band order.")
 m[2].metric("Ring FWHM / beam", f"{ring_fwhm / fw_min:.2f}",
             help=f"Ring FWHM {ring_fwhm:.3f}″ over the smallest beam {fw_min:.3f}″. Below ~1 the ring is unresolved.")
 m[3].metric("Peak S/N per bin", " / ".join(
     f"{s:.0f}" for s in (sim.noisefree_profile / sim.profile_sigma()).max(axis=1)),
     help="Azimuthally averaged, thermal noise only, in band order.")
+same_dust = config.fit_opacity == config.opacity
+st.caption(f"True dust: {dust_text(config.opacity)}  →  fitted with: "
+           + ("the same" if same_dust else dust_text(config.fit_opacity)))
 
 tab_rec, tab_obs, tab_post, tab_fit, tab_cmp, tab_srv, tab_exp = st.tabs(
     ["Recovery", "Observations", "Posterior", "Fit quality", "Compare runs", "Reliability survey", "Export"]
@@ -353,6 +387,9 @@ with tab_rec:
     if fit_ignored.reduced_chi2 > 3 * max(fit_aware.reduced_chi2, 1.0):
         notes.append(f"**Beam ignored** fits poorly (reduced χ² = {fit_ignored.reduced_chi2:.1f} versus "
                      f"{fit_aware.reduced_chi2:.2f} beam-aware): the mismatch is detectable from the residuals.")
+    if not same_dust:
+        notes.append(f"The fit assumes different dust physics ({dust_text(config.fit_opacity)}) from the true ring "
+                     f"({dust_text(config.opacity)}): the bias includes this mismatch.")
     if any(r.refinements for r in current):
         notes.append("The parameter grid was zoomed onto the posterior to resolve it "
                      "(option under *Parameter grid and priors*).")
@@ -378,6 +415,8 @@ with tab_obs:
     with left:
         st.subheader("Optical depth")
         st.plotly_chart(plots.plot_optical_depth(sim), width="stretch")
+        if config.opacity.scattering:
+            st.caption("Solid: absorption. Dashed: absorption plus effective scattering.")
     with right:
         st.subheader("Spectral index")
         if len(bands) > 1:
@@ -409,6 +448,10 @@ with tab_cmp:
                "sidebar, and the pinned runs stay here for comparison.")
     c1, c2, c3 = st.columns([3, 1, 1])
     default_label = f"{band_txt} · beam {fw_min:g}″" + (f" · T fixed {fixed_T:g} K" if fixed_T else "")
+    if not same_dust or config.opacity != mwrl.OpacityConfig():
+        default_label += f" · {dust_text(config.opacity)}"
+    if not same_dust:
+        default_label += f" → fit {dust_text(config.fit_opacity)}"
     pin_label = c1.text_input("Label for this run", value=default_label)
     if c2.button("Pin beam-aware fit", width="stretch"):
         st.session_state["pinned"].append(replace(fit_aware, label=pin_label))
